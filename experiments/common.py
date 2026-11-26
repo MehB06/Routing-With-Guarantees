@@ -2,7 +2,7 @@ import numpy as np
 
 from data.data_loader import RoutingData
 from router import GRID, REFERENCE, candidate_order, fit_scorer, loss_matrix, route, split
-from ltt import calibrate
+from ltt import calibrate, pareto_calibrate
 
 ALPHAS = np.round(np.linspace(0.01, 0.30, 30), 2)
 BUDGETS = np.round(np.linspace(0.1, 0.9, 9), 1)
@@ -27,13 +27,12 @@ def choose(data: RoutingData, scores: np.ndarray, order: list[int], rows: np.nda
     available = ~np.isnan(data.cost)
     return route(scores[rows], available[rows], order, ref, lam)
 
-def reference_share_losses(data: RoutingData, scores: np.ndarray, order: list[int], rows: np.ndarray) -> np.ndarray:
-    """Cost loss matrix on the given rows: True where the query goes to the reference, one column per lambda from 0.00 up to 1.00"""
-    ref = data.models.index(REFERENCE)
-    return np.column_stack([choose(data, scores, order, rows, lam) == ref for lam in GRID[::-1]])
+def choice_matrix(data: RoutingData, scores: np.ndarray, order: list[int], rows: np.ndarray) -> np.ndarray:
+    """Chosen model per row (rows) and lambda (columns), from lambda = 0.00 up to 1.00"""
+    return np.column_stack([choose(data, scores, order, rows, lam) for lam in GRID[::-1]])
 
 def evaluate(data: RoutingData, rows: np.ndarray, choice: np.ndarray) -> dict:
-    """Risk, conditional risk, accuracy, mean cost, saving and routed fraction on the given rows"""
+    """Risk, accuracy, mean cost, saving and routed fraction on the given rows"""
     ref = data.models.index(REFERENCE)
     right = data.correct[rows, choice]
     loss = ~right & data.correct[rows, ref]
@@ -41,7 +40,6 @@ def evaluate(data: RoutingData, rows: np.ndarray, choice: np.ndarray) -> dict:
     mean_cost = np.nanmean(data.cost[rows, choice])
     return {
         "risk": loss.mean(),
-        "conditional_risk": loss[routed].mean() if routed.any() else np.nan,
         "accuracy": right.mean(),
         "mean_cost": mean_cost,
         "saving": 1 - mean_cost / data.cost[rows, ref].mean(),
@@ -53,6 +51,11 @@ def uncalibrated(losses: np.ndarray, alpha: float) -> int | None:
     passed = losses.mean(axis=0) <= alpha
     k = len(passed) if passed.all() else int(np.argmin(passed))
     return k - 1 if k > 0 else None
+
+def uncalibrated_dual(losses: np.ndarray, gain: np.ndarray, budget: float) -> int | None:
+    """Index of the most accurate lambda whose calibration loss is within the budget (no test), or None if none is"""
+    within = np.flatnonzero(losses.mean(axis=0) <= budget)
+    return int(within[np.argmax(gain.mean(axis=0)[within])]) if len(within) else None
 
 def setup(data: RoutingData, embeddings: np.ndarray, seed: int) -> tuple:
     """Fit on train, pool the rest as the held-out queries, and draw the calibration sample from them with replacement, using its own random stream"""
@@ -74,12 +77,18 @@ def control_regret(data: RoutingData, seed: int, held_out: np.ndarray, sample: n
     return rows
 
 def control_cost(data: RoutingData, seed: int, held_out: np.ndarray, sample: np.ndarray, scores: np.ndarray, order: list[int]) -> list[dict]:
-    """Control cost: for every budget on the share of queries sent to the reference, choose lambda on the sample with each method, then measure on all held-out queries"""
-    losses = reference_share_losses(data, scores, order, sample)
+    """Control cost: for every budget on the share of queries sent to the reference, choose the most accurate lambda on the sample with each method, then measure on all held-out queries"""
+    choices = choice_matrix(data, scores, order, sample)
+    losses = choices == data.models.index(REFERENCE)
+    right = data.correct[sample[:, None], choices]
     grid = GRID[::-1]
     rows = []
     for budget in BUDGETS:
-        indices = {"ltt": calibrate(losses, budget, DELTA), "uncalibrated": uncalibrated(losses, budget)}
+        indices = {
+            "pareto": pareto_calibrate(losses, right, budget, DELTA, np.random.default_rng([seed, 2])),
+            "ltt_last": calibrate(losses, budget, DELTA),
+            "uncalibrated": uncalibrated_dual(losses, right, budget),
+        }
         for method, k in indices.items():
             lam = grid[0] if k is None else grid[k]
             choice = choose(data, scores, order, held_out, lam)

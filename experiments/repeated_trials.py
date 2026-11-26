@@ -64,7 +64,7 @@ def panel_regret(ax, regret: pd.DataFrame) -> None:
 
 def panel_cost(ax, cost: pd.DataFrame) -> None:
     """Control cost: mean regret of the LTT router against the budget on the share of queries sent to the reference."""
-    risk = cost[cost["method"] == "ltt"].groupby("budget")["risk"].mean()
+    risk = cost[cost["method"] == "pareto"].groupby("budget")["risk"].mean()
     ax.plot(100 * risk.index, risk, "s-", color="#bb2018", linewidth=2, markersize=4, label="Router with LTT")
     ax.plot([100 * risk.index[-1], 100], [risk.iloc[-1], 0], "--", color="#bb2018", linewidth=1.5)
     ax.plot(100, 0, "o", color="#52514e", markersize=5, label=f"Always {REFERENCE}")

@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from data.data_loader import RoutingData
-from experiments.common import reference_share_losses, uncalibrated
+from experiments.common import choice_matrix, uncalibrated, uncalibrated_dual
 from ltt import calibrate
 from router import REFERENCE
 
@@ -17,13 +17,28 @@ def test_uncalibrated():
     losses[:, 0] = 1
     assert uncalibrated(losses, 0.1) is None
 
-def test_reference_share_losses():
+def test_choice_matrix():
     scores = np.array([[0.9, 0.8, 0.5],
                        [0.2, 0.7, 0.5],
                        [0.9, 0.3, 0.5]])
     data = RoutingData(pd.DataFrame({"dataset_id": ["a"] * 3}), ["cheap", "mid", REFERENCE], np.ones((3, 3), dtype=bool), np.ones((3, 3)))
-    losses = reference_share_losses(data, scores, [0, 1], np.arange(3))
-    assert losses.shape == (3, 101)
-    assert not losses[:, 0].any()
-    assert losses[:, -1].all()
-    assert losses[:, 85].tolist() == [False, True, False]
+    choices = choice_matrix(data, scores, [0, 1], np.arange(3))
+    assert choices.shape == (3, 101)
+    assert choices[:, 0].tolist() == [0, 0, 0]
+    assert choices[:, -1].tolist() == [2, 2, 2]
+    assert choices[:, 85].tolist() == [0, 2, 0]
+
+def test_uncalibrated_dual():
+    losses = np.zeros((1000, 4), dtype=bool)
+    losses[:50, 1] = True
+    losses[:80, 2] = True
+    losses[:300, 3] = True
+    gain = np.zeros((1000, 4), dtype=bool)
+    gain[:500, 0] = True
+    gain[:700, 1] = True
+    gain[:600, 2] = True
+    gain[:900, 3] = True
+    assert uncalibrated_dual(losses, gain, 0.1) == 1
+
+    losses[:] = True
+    assert uncalibrated_dual(losses, gain, 0.1) is None
