@@ -30,21 +30,29 @@ def summary(table: pd.DataFrame, target: str, measured: pd.Series, levels: list[
     table = table[table[target].isin(levels)]
     return table.pivot_table(index=target, columns="method", values="over_target", aggfunc="sum").astype(int).reset_index()
 
-def plot_tradeoff(table: pd.DataFrame, singles: pd.DataFrame, path: Path) -> None:
-    """Regret against cost: the LTT router (one point per alpha, mean over the splits) and every single model."""
-    router = table[table["method"] == "ltt"].groupby("alpha")[["risk", "saving"]].mean()
+def means(table: pd.DataFrame, target: str) -> pd.DataFrame:
+    """Mean accuracy and saving over the splits, per target level and method."""
+    return table.groupby([target, "method"])[["accuracy", "saving"]].mean().round(4).reset_index()
+
+def plot_tradeoff(regret: pd.DataFrame, cost: pd.DataFrame, singles: pd.DataFrame, path: Path) -> None:
+    """Accuracy against cost: both sides of the router (mean over the splits, one point per target), their uncalibrated versions, and every single model."""
     reference_cost = singles.set_index("model").loc[REFERENCE, "mean_cost"]
     plt.figure(figsize=(7.5, 5.2))
-    plt.plot(router["risk"], 100 * (1 - router["saving"]), "o-", color="#2a78d6", linewidth=2, markersize=4, label="Router with LTT (one point per target α)")
-    for alpha in [0.05, 0.10, 0.15, 0.20]:
-        plt.annotate(f"α = {alpha:.2f}", (router["risk"][alpha], 100 * (1 - router["saving"][alpha])), textcoords="offset points", xytext=(8, 6), fontsize=8, color="#2a78d6")
-    plt.scatter(singles["reference_regret"], 100 * singles["mean_cost"] / reference_cost, color="#52514e", s=22, zorder=3, label="Single models")
+    for table, target, method, style, label in [
+        (regret, "alpha", "ltt", "o-", "Control regret, LTT (one point per α)"),
+        (cost, "budget", "pareto", "s-", "Control cost, LTT with Pareto testing (one point per budget)"),
+        (regret, "alpha", "uncalibrated", "x", "Control regret, uncalibrated"),
+        (cost, "budget", "uncalibrated", "+", "Control cost, uncalibrated"),
+    ]:
+        points = table[table["method"] == method].groupby(target)[["saving", "accuracy"]].mean()
+        plt.plot(100 * (1 - points["saving"]), 100 * points["accuracy"], style, markersize=4, label=label)
+    plt.scatter(100 * singles["mean_cost"] / reference_cost, 100 * singles["accuracy"], color="#52514e", s=22, zorder=3, label="Single models")
     for _, row in singles[singles["model"].isin(LABELLED)].iterrows():
-        plt.annotate(row["model"], (row["reference_regret"], 100 * row["mean_cost"] / reference_cost), textcoords="offset points", xytext=(6, -10), fontsize=7.5, color="#52514e")
-    plt.xlabel(f"Regret against {REFERENCE} (share of queries)")
-    plt.ylabel(f"Cost (% of always using {REFERENCE})")
-    plt.title("Regret against cost")
-    plt.legend(loc="upper right")
+        plt.annotate(row["model"], (100 * row["mean_cost"] / reference_cost, 100 * row["accuracy"]), textcoords="offset points", xytext=(6, -10), fontsize=7.5, color="#52514e")
+    plt.xlabel(f"Cost (% of always using {REFERENCE})")
+    plt.ylabel("Accuracy (%)")
+    plt.title("Accuracy against cost")
+    plt.legend(loc="lower right", fontsize=8)
     plt.grid(alpha=0.3)
     plt.savefig(path, dpi=200, bbox_inches="tight")
     plt.close()
@@ -62,24 +70,23 @@ def panel_regret(ax, regret: pd.DataFrame) -> None:
     ax.legend()
     ax.grid(alpha=0.3)
 
-def panel_cost(ax, cost: pd.DataFrame) -> None:
-    """Control cost: mean regret of the LTT router against the budget on the share of queries sent to the reference."""
-    risk = cost[cost["method"] == "pareto"].groupby("budget")["risk"].mean()
-    ax.plot(100 * risk.index, risk, "s-", color="#bb2018", linewidth=2, markersize=4, label="Router with LTT")
-    ax.plot([100 * risk.index[-1], 100], [risk.iloc[-1], 0], "--", color="#bb2018", linewidth=1.5)
-    ax.plot(100, 0, "o", color="#52514e", markersize=5, label=f"Always {REFERENCE}")
+def panel_cost(ax, cost: pd.DataFrame, reference_accuracy: float) -> None:
+    """Control cost: mean accuracy of the LTT router with Pareto testing against the budget on the share of queries sent to the reference."""
+    accuracy = cost[cost["method"] == "pareto"].groupby("budget")["accuracy"].mean()
+    ax.plot(100 * accuracy.index, 100 * accuracy, "s-", color="#bb2018", linewidth=2, markersize=4, label="Router with LTT (Pareto testing)")
+    ax.plot([100 * accuracy.index[-1], 100], [100 * accuracy.iloc[-1], 100 * reference_accuracy], "--", color="#bb2018", linewidth=1.5)
+    ax.plot(100, 100 * reference_accuracy, "o", color="#52514e", markersize=5, label=f"Always {REFERENCE}")
     ax.set_xlabel(f"Budget: share of queries sent to {REFERENCE}, % (fixed)")
-    ax.set_ylabel(f"Regret against {REFERENCE}")
-    ax.set_title("Control cost, minimise regret")
-    ax.set_ylim(0, 0.25)
-    ax.legend()
+    ax.set_ylabel("Accuracy (%)")
+    ax.set_title("Control cost, maximise accuracy")
+    ax.legend(loc="lower right")
     ax.grid(alpha=0.3)
 
-def plot_control(regret: pd.DataFrame, cost: pd.DataFrame, path: Path) -> None:
-    """What the router delivers when one objective is fixed and the other is minimised."""
+def plot_control(regret: pd.DataFrame, cost: pd.DataFrame, reference_accuracy: float, path: Path) -> None:
+    """What the router delivers when one objective is fixed and the other is optimised."""
     fig, (left, right) = plt.subplots(1, 2, figsize=(12, 4.8))
     panel_regret(left, regret)
-    panel_cost(right, cost)
+    panel_cost(right, cost, reference_accuracy)
     fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -94,8 +101,11 @@ def main() -> None:
     over_budget.to_csv(RESULTS_DIR / "summary_cost.csv", index=False)
     print(over_alpha.to_string(index=False))
     print(over_budget.to_string(index=False))
-    plot_tradeoff(regret, model_table(), RESULTS_DIR / "tradeoff.png")
-    plot_control(regret, cost, RESULTS_DIR / "control.png")
+    means(regret, "alpha").to_csv(RESULTS_DIR / "means_regret.csv", index=False)
+    means(cost, "budget").to_csv(RESULTS_DIR / "means_cost.csv", index=False)
+    singles = model_table()
+    plot_tradeoff(regret, cost, singles, RESULTS_DIR / "tradeoff.png")
+    plot_control(regret, cost, singles.set_index("model").loc[REFERENCE, "accuracy"], RESULTS_DIR / "control.png")
 
 if __name__ == "__main__":
     main()
