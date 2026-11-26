@@ -1,6 +1,6 @@
 import numpy as np
 
-from router import candidate_order, route, split, loss_matrix, GRID, fit_scorer
+from router import candidate_order, route, split, GRID, fit_scorer
 
 SCORES = np.array([[0.9, 0.8, 0.5],
                    [0.2, 0.7, 0.5],
@@ -36,17 +36,6 @@ def test_route():
     assert route(SCORES, AVAILABLE, [0, 1], 2, 1.0).tolist() == [2, 2, 2]
     assert route(SCORES, AVAILABLE, [0, 1], 2, 0.0).tolist() == [0, 0, 1]
     assert route(SCORES, AVAILABLE, [0, 1], 2, 0.6).tolist() == [0, 1, 2]
-
-def test_loss_matrix():
-    correct = np.array([[False, True, True],
-                        [True, False, True],
-                        [False, False, False]])
-    losses = loss_matrix(SCORES, AVAILABLE, [0, 1], 2, correct, correct[:, 2])
-    assert losses.shape == (3, 101)
-    assert not losses[:, 0].any()
-    assert GRID[40] == 0.6
-    assert losses[:, 40].tolist() == [True, True, False]
-    assert losses[:, -1].tolist() == [True, False, False]
 
 def test_fit_scorer():
     embeddings = np.array([[0.0], [0.1], [1.0], [1.1], [0.05]])

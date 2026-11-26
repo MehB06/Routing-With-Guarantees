@@ -34,25 +34,21 @@ def means(table: pd.DataFrame, target: str) -> pd.DataFrame:
     """Mean accuracy and saving over the splits, per target level and method."""
     return table.groupby([target, "method"])[["accuracy", "saving"]].mean().round(4).reset_index()
 
-def plot_tradeoff(regret: pd.DataFrame, cost: pd.DataFrame, singles: pd.DataFrame, path: Path) -> None:
-    """Accuracy against cost: both sides of the router (mean over the splits, one point per target), their uncalibrated versions, and every single model."""
+def plot_tradeoff(regret: pd.DataFrame, singles: pd.DataFrame, path: Path) -> None:
+    """Accuracy against cost: the LTT router (one point per alpha, mean over the splits) and every single model."""
+    router = regret[regret["method"] == "ltt"].groupby("alpha")[["saving", "accuracy"]].mean()
     reference_cost = singles.set_index("model").loc[REFERENCE, "mean_cost"]
     plt.figure(figsize=(7.5, 5.2))
-    for table, target, method, style, label in [
-        (regret, "alpha", "ltt", "o-", "Control regret, LTT (one point per α)"),
-        (cost, "budget", "pareto", "s-", "Control cost, LTT with Pareto testing (one point per budget)"),
-        (regret, "alpha", "uncalibrated", "x", "Control regret, uncalibrated"),
-        (cost, "budget", "uncalibrated", "+", "Control cost, uncalibrated"),
-    ]:
-        points = table[table["method"] == method].groupby(target)[["saving", "accuracy"]].mean()
-        plt.plot(100 * (1 - points["saving"]), 100 * points["accuracy"], style, markersize=4, label=label)
+    plt.plot(100 * (1 - router["saving"]), 100 * router["accuracy"], "o-", color="#2a78d6", linewidth=2, markersize=4, label="Router with LTT (one point per target α)")
+    for alpha in [0.05, 0.10, 0.15, 0.20]:
+        plt.annotate(f"α = {alpha:.2f}", (100 * (1 - router["saving"][alpha]), 100 * router["accuracy"][alpha]), textcoords="offset points", xytext=(8, -12), fontsize=8, color="#2a78d6")
     plt.scatter(100 * singles["mean_cost"] / reference_cost, 100 * singles["accuracy"], color="#52514e", s=22, zorder=3, label="Single models")
     for _, row in singles[singles["model"].isin(LABELLED)].iterrows():
         plt.annotate(row["model"], (100 * row["mean_cost"] / reference_cost, 100 * row["accuracy"]), textcoords="offset points", xytext=(6, -10), fontsize=7.5, color="#52514e")
     plt.xlabel(f"Cost (% of always using {REFERENCE})")
     plt.ylabel("Accuracy (%)")
     plt.title("Accuracy against cost")
-    plt.legend(loc="lower right", fontsize=8)
+    plt.legend(loc="lower right")
     plt.grid(alpha=0.3)
     plt.savefig(path, dpi=200, bbox_inches="tight")
     plt.close()
@@ -99,12 +95,11 @@ def main() -> None:
     over_budget = summary(cost, "budget", 1 - cost["routed"], [0.2, 0.4, 0.6, 0.8])
     over_alpha.to_csv(RESULTS_DIR / "summary_regret.csv", index=False)
     over_budget.to_csv(RESULTS_DIR / "summary_cost.csv", index=False)
+    means(cost, "budget").to_csv(RESULTS_DIR / "means_cost.csv", index=False)
     print(over_alpha.to_string(index=False))
     print(over_budget.to_string(index=False))
-    means(regret, "alpha").to_csv(RESULTS_DIR / "means_regret.csv", index=False)
-    means(cost, "budget").to_csv(RESULTS_DIR / "means_cost.csv", index=False)
     singles = model_table()
-    plot_tradeoff(regret, cost, singles, RESULTS_DIR / "tradeoff.png")
+    plot_tradeoff(regret, singles, RESULTS_DIR / "tradeoff.png")
     plot_control(regret, cost, singles.set_index("model").loc[REFERENCE, "accuracy"], RESULTS_DIR / "control.png")
 
 if __name__ == "__main__":

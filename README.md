@@ -34,7 +34,7 @@ The probability is over the draw of the calibration set.
 | `data/data_processing.py` | Builds `data.parquet` from the LLMRouterBench release |
 | `data/data_loader.py` | Loads the data as query x model matrices (correct, cost) and the prompt embeddings |
 | `router.py` | Split, scorer, candidate order, router and loss matrix |
-| `ltt.py` | Binomial p-value, fixed-sequence test and calibration |
+| `ltt.py` | Binomial p-value, fixed-sequence test, calibration and pareto testing|
 | `experiments/common.py` | Shared helpers: fit, calibrate inputs, evaluation |
 | `experiments/single_models.py` | Accuracy, cost and reference regret of each model alone |
 | `experiments/repeated_trials.py` | LTT and an uncalibrated baseline over 100 random splits, controlling regret (targets `α`) or cost (budgets) |
@@ -82,18 +82,18 @@ size is drawn at random from it, with replacement, and the risk of the chosen ro
 on all of it.
 
 **Cost control.** The same method also runs the other way round: fix a budget
-on the share of queries sent to the reference, and get the lowest regret that
-respects it. The walk over `λ` starts at 0.00 and moves up. Over the same 100
-splits, the LTT router is over budget in at most 2 splits at every budget, and
-the uncalibrated router in up to 17.
+on the share of queries sent to the reference, and get the most accurate router 
+that respects it. `λ` is chosen with Pareto testing (accuracy does not always rise with `λ`). 
+Over the same 100 splits, the LTT router is over budget in at most 1 split at every budget, 
+and the uncalibrated router in up to 14.
 Full table: `results/repeated_trials/summary_cost.csv`.
 
 ![Controlling regret or controlling cost](results/repeated_trials/control.png)
 
-**Trade-off.** Each point on the curve is the LTT router at one target `α`,
+**Trade-off.** Each point on a curve is the router at one target (α or budget),
 averaged over the 100 splits; the dots are single models used alone.
 
-![Regret against cost](results/repeated_trials/tradeoff.png)
+![Accuracy against cost](results/repeated_trials/tradeoff.png)
 
 ## Data
 

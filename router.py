@@ -32,15 +32,6 @@ def route(scores: np.ndarray, available: np.ndarray, order: list[int], reference
         undecided &= ~accept
     return choice
 
-def loss_matrix(scores: np.ndarray, available: np.ndarray, order: list[int], reference: int, correct: np.ndarray, target: np.ndarray) -> np.ndarray:
-    """Loss per query (rows) and lambda in GRID (columns): the routed model was wrong where target was right"""
-    rows = np.arange(len(scores))
-    columns = []
-    for lam in GRID:
-        choice = route(scores, available, order, reference, lam)
-        columns.append(~correct[rows, choice] & target)
-    return np.column_stack(columns)
-
 def fit_scorer(embeddings: np.ndarray, correct: np.ndarray, available: np.ndarray, train: np.ndarray, k: int = 40) -> np.ndarray:
     """Score per query and model: the share of its k nearest training queries that the model got right"""
     knn = NearestNeighbors(n_neighbors=k).fit(embeddings[train])

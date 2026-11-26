@@ -1,25 +1,17 @@
 import numpy as np
 
 from data.data_loader import RoutingData
-from router import GRID, REFERENCE, candidate_order, fit_scorer, loss_matrix, route, split
+from router import GRID, REFERENCE, candidate_order, fit_scorer, route, split
 from ltt import calibrate, pareto_calibrate
 
 ALPHAS = np.round(np.linspace(0.01, 0.30, 30), 2)
 BUDGETS = np.round(np.linspace(0.1, 0.9, 9), 1)
 DELTA = 0.10
 
-def fit(data: RoutingData, embeddings: np.ndarray, seed: int) -> tuple:
-    """Split the queries, fit the scorer and the candidate order on the training rows, and return the other rows with them"""
-    train, cal, test = split(data.queries["dataset_id"].to_numpy(), seed)
-    scores = fit_scorer(embeddings, data.correct, ~np.isnan(data.cost), train)
-    order = candidate_order(data.cost, train, data.models.index(REFERENCE))
-    return cal, test, scores, order
-
 def reference_losses(data: RoutingData, scores: np.ndarray, order: list[int], rows: np.ndarray) -> np.ndarray:
-    """Reference-regret loss matrix on the given rows, one column per lambda in GRID"""
-    ref = data.models.index(REFERENCE)
-    available = ~np.isnan(data.cost)
-    return loss_matrix(scores[rows], available[rows], order, ref, data.correct[rows], data.correct[rows, ref])
+    """Reference-regret loss matrix on the given rows: the routed model was wrong where the reference was right, one column per lambda in GRID"""
+    choices = choice_matrix(data, scores, order, rows)[:, ::-1]
+    return ~data.correct[rows[:, None], choices] & data.correct[rows, data.models.index(REFERENCE)][:, None]
 
 def choose(data: RoutingData, scores: np.ndarray, order: list[int], rows: np.ndarray, lam: float) -> np.ndarray:
     """Chosen model for each of the given rows at one lambda """
@@ -59,7 +51,9 @@ def uncalibrated_dual(losses: np.ndarray, gain: np.ndarray, budget: float) -> in
 
 def setup(data: RoutingData, embeddings: np.ndarray, seed: int) -> tuple:
     """Fit on train, pool the rest as the held-out queries, and draw the calibration sample from them with replacement, using its own random stream"""
-    cal, test, scores, order = fit(data, embeddings, seed)
+    train, cal, test = split(data.queries["dataset_id"].to_numpy(), seed)
+    scores = fit_scorer(embeddings, data.correct, ~np.isnan(data.cost), train)
+    order = candidate_order(data.cost, train, data.models.index(REFERENCE))
     held_out = np.concatenate([cal, test])
     sample = np.random.default_rng([seed, 1]).choice(held_out, size=len(cal), replace=True)
     return held_out, sample, scores, order
@@ -90,7 +84,7 @@ def control_cost(data: RoutingData, seed: int, held_out: np.ndarray, sample: np.
             "uncalibrated": uncalibrated_dual(losses, right, budget),
         }
         for method, k in indices.items():
-            lam = grid[0] if k is None else grid[k]
-            choice = choose(data, scores, order, held_out, lam)
+            lam = np.nan if k is None else grid[k]
+            choice = np.full(len(held_out), order[0]) if k is None else choose(data, scores, order, held_out, lam)
             rows.append({"seed": seed, "budget": budget, "method": method, "lambda_hat": lam, **evaluate(data, held_out, choice)})
     return rows

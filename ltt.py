@@ -9,7 +9,7 @@ def fixed_sequence_test(pvalues: np.ndarray, delta: float) -> int:
     """Number of leading p-values at most delta, stopping at the first p-value greater than delta."""
     count = 0 
     for p in pvalues:
-        if p > delta:
+        if not p <= delta:
             break
         count += 1
     return count

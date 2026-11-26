@@ -9,6 +9,7 @@ def test_fixed_sequence_test():
     assert fixed_sequence_test(np.array([0.01, 0.02, 0.50, 0.01]), 0.1) == 2
     assert fixed_sequence_test(np.array([0.50, 0.01]), 0.1) == 0
     assert fixed_sequence_test(np.array([0.01, 0.02]), 0.1) == 2
+    assert fixed_sequence_test(np.array([0.01, np.nan, 0.01]), 0.1) == 1
 
 def test_calibrate():
     losses = np.zeros((1000, 4), dtype=int)
