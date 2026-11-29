@@ -30,6 +30,8 @@ def load(parquet_path: Path = PARQUET_PATH) -> RoutingData:
 
     correct = as_matrix("score") >= CORRECT_THRESHOLD
     cost = as_matrix("cost")
+    if np.isnan(cost).any():
+        raise ValueError("Some (query, model) pairs have no result")
     return RoutingData(queries, MODELS, correct, cost)
 
 def load_embeddings(prompts: list[str]) -> np.ndarray:

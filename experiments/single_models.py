@@ -16,7 +16,7 @@ def model_table() -> pd.DataFrame:
     table = pd.DataFrame({
         "model": data.models,
         "accuracy": data.correct.mean(axis=0),
-        "mean_cost": np.nanmean(data.cost, axis=0),
+        "mean_cost": data.cost.mean(axis=0),
         "reference_regret": (~data.correct & data.correct[:, [ref]]).mean(axis=0),
     })
     return table.sort_values("mean_cost").reset_index(drop=True)

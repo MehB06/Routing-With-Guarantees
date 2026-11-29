@@ -1,13 +1,10 @@
 import numpy as np
 
-from router import candidate_order, route, split, GRID, fit_scorer
+from router import candidate_order, route, split, fit_scorer
 
 SCORES = np.array([[0.9, 0.8, 0.5],
                    [0.2, 0.7, 0.5],
                    [0.9, 0.3, 0.5]])
-AVAILABLE = np.array([[True, True, True],
-                      [True, True, True],
-                      [False, True, True]])
 
 def test_split():
     datasets = np.repeat(["a", "b", "c"], [10, 25, 100])
@@ -27,15 +24,15 @@ def test_split():
 
 def test_candidate_order():
     cost = np.array([[3.0, 1.0, 5.0, 2.0],
-                     [3.0, np.nan, 5.0, 2.0],
+                     [3.0, 1.0, 5.0, 2.0],
                      [0.0, 9.0, 5.0, 2.0]])
     assert candidate_order(cost, np.array([0, 1]), reference=2) == [1, 3, 0]
     assert candidate_order(cost, np.array([0, 1]), reference=3) == [1]
 
 def test_route():
-    assert route(SCORES, AVAILABLE, [0, 1], 2, 1.0).tolist() == [2, 2, 2]
-    assert route(SCORES, AVAILABLE, [0, 1], 2, 0.0).tolist() == [0, 0, 1]
-    assert route(SCORES, AVAILABLE, [0, 1], 2, 0.6).tolist() == [0, 1, 2]
+    assert route(SCORES, [0, 1], 2, 1.0).tolist() == [2, 2, 2]
+    assert route(SCORES, [0, 1], 2, 0.0).tolist() == [0, 0, 0]
+    assert route(SCORES, [0, 1], 2, 0.6).tolist() == [0, 1, 0]
 
 def test_fit_scorer():
     embeddings = np.array([[0.0], [0.1], [1.0], [1.1], [0.05]])
@@ -44,8 +41,5 @@ def test_fit_scorer():
                         [False, True],
                         [False, True],
                         [False, False]])
-    available = np.ones((5, 2), dtype=bool)
-    available[1, 1] = False
-    scores = fit_scorer(embeddings, correct, available, np.array([0, 1, 2, 3]), k=2)
-    assert scores[4].tolist() == [1.0, 1.0]
-    assert scores[2].tolist() == [0.0, 1.0]
+    scores = fit_scorer(embeddings, correct, np.array([0, 1, 2, 3]), k=2)
+    assert scores[4].tolist() == [1.0, 0.5]

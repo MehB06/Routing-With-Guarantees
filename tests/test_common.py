@@ -51,7 +51,6 @@ def test_reference_losses():
                         [True, False, True],
                         [False, False, False]])
     cost = np.ones((3, 3))
-    cost[2, 0] = np.nan
     data = RoutingData(pd.DataFrame({"dataset_id": ["a"] * 3}), ["cheap", "mid", REFERENCE], correct, cost)
     losses = reference_losses(data, scores, [0, 1], np.arange(3))
     assert losses.shape == (3, 101)

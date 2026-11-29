@@ -14,10 +14,8 @@ def reference_losses(data: RoutingData, scores: np.ndarray, order: list[int], ro
     return ~data.correct[rows[:, None], choices] & data.correct[rows, data.models.index(REFERENCE)][:, None]
 
 def choose(data: RoutingData, scores: np.ndarray, order: list[int], rows: np.ndarray, lam: float) -> np.ndarray:
-    """Chosen model for each of the given rows at one lambda """
-    ref = data.models.index(REFERENCE)
-    available = ~np.isnan(data.cost)
-    return route(scores[rows], available[rows], order, ref, lam)
+    """Chosen model for each of the given rows at one lambda"""
+    return route(scores[rows], order, data.models.index(REFERENCE), lam)
 
 def choice_matrix(data: RoutingData, scores: np.ndarray, order: list[int], rows: np.ndarray) -> np.ndarray:
     """Chosen model per row (rows) and lambda (columns), from lambda = 0.00 up to 1.00"""
@@ -29,7 +27,7 @@ def evaluate(data: RoutingData, rows: np.ndarray, choice: np.ndarray) -> dict:
     right = data.correct[rows, choice]
     loss = ~right & data.correct[rows, ref]
     routed = choice != ref
-    mean_cost = np.nanmean(data.cost[rows, choice])
+    mean_cost = data.cost[rows, choice].mean()
     return {
         "risk": loss.mean(),
         "accuracy": right.mean(),
@@ -52,7 +50,7 @@ def uncalibrated_dual(losses: np.ndarray, gain: np.ndarray, budget: float) -> in
 def setup(data: RoutingData, embeddings: np.ndarray, seed: int) -> tuple:
     """Fit on train, pool the rest as the held-out queries, and draw the calibration sample from them with replacement, using its own random stream"""
     train, cal, test = split(data.queries["dataset_id"].to_numpy(), seed)
-    scores = fit_scorer(embeddings, data.correct, ~np.isnan(data.cost), train)
+    scores = fit_scorer(embeddings, data.correct, train)
     order = candidate_order(data.cost, train, data.models.index(REFERENCE))
     held_out = np.concatenate([cal, test])
     sample = np.random.default_rng([seed, 1]).choice(held_out, size=len(cal), replace=True)

@@ -21,7 +21,7 @@ DATASET_SPLITS = {
 }
 
 MODELS = [
-    "claude-sonnet-4", "gemini-2.5-flash", "gemini-2.5-pro", "gpt-5-chat", "gpt-5",
+    "claude-sonnet-4", "gemini-2.5-flash", "gemini-2.5-pro", "gpt-5",
     "qwen3-235b-a22b-2507", "qwen3-235b-a22b-thinking-2507", "deepseek-v3-0324",
     "deepseek-v3.1-terminus", "deepseek-r1-0528", "glm-4.6", "kimi-k2-0905", "intern-s1",
 ]
