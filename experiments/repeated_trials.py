@@ -30,10 +30,6 @@ def summary(table: pd.DataFrame, target: str, measured: pd.Series, levels: list[
     table = table[table[target].isin(levels)]
     return table.pivot_table(index=target, columns="method", values="over_target", aggfunc="sum").astype(int).reset_index()
 
-def means(table: pd.DataFrame, target: str) -> pd.DataFrame:
-    """Mean accuracy and saving over the splits, per target level and method."""
-    return table.groupby([target, "method"])[["accuracy", "saving"]].mean().round(4).reset_index()
-
 def plot_tradeoff(regret: pd.DataFrame, singles: pd.DataFrame, path: Path) -> None:
     """Accuracy against cost: the LTT router (one point per alpha, mean over the splits) and every single model."""
     router = regret[regret["method"] == "ltt"].groupby("alpha")[["saving", "accuracy"]].mean()
@@ -67,9 +63,9 @@ def panel_regret(ax, regret: pd.DataFrame) -> None:
     ax.grid(alpha=0.3)
 
 def panel_cost(ax, cost: pd.DataFrame, reference_accuracy: float) -> None:
-    """Control cost: mean accuracy of the LTT router with Pareto testing against the budget on the share of queries sent to the reference."""
-    accuracy = cost[cost["method"] == "pareto"].groupby("budget")["accuracy"].mean()
-    ax.plot(100 * accuracy.index, 100 * accuracy, "s-", color="#bb2018", linewidth=2, markersize=4, label="Router with LTT (Pareto testing)")
+    """Control cost: mean accuracy of the LTT router against the budget on the share of queries sent to the reference."""
+    accuracy = cost[cost["method"] == "ltt"].groupby("budget")["accuracy"].mean()
+    ax.plot(100 * accuracy.index, 100 * accuracy, "s-", color="#bb2018", linewidth=2, markersize=4, label="Router with LTT")
     ax.plot([100 * accuracy.index[-1], 100], [100 * accuracy.iloc[-1], 100 * reference_accuracy], "--", color="#bb2018", linewidth=1.5)
     ax.plot(100, 100 * reference_accuracy, "o", color="#52514e", markersize=5, label=f"Always {REFERENCE}")
     ax.set_xlabel(f"Budget: share of queries sent to {REFERENCE}, % (fixed)")
@@ -95,7 +91,6 @@ def main() -> None:
     over_budget = summary(cost, "budget", 1 - cost["routed"], [0.2, 0.4, 0.6, 0.8])
     over_alpha.to_csv(RESULTS_DIR / "summary_regret.csv", index=False)
     over_budget.to_csv(RESULTS_DIR / "summary_cost.csv", index=False)
-    means(cost, "budget").to_csv(RESULTS_DIR / "means_cost.csv", index=False)
     print(over_alpha.to_string(index=False))
     print(over_budget.to_string(index=False))
     singles = model_table()

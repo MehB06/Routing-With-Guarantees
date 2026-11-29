@@ -32,6 +32,18 @@ def route(scores: np.ndarray, order: list[int], reference: int, lam: float) -> n
         undecided &= ~accept
     return choice
 
+def choice_matrix(scores: np.ndarray, order: list[int], reference: int) -> np.ndarray:
+    """Chosen model per query (rows) and lambda (columns, in GRID order: 1.00 down to 0.00)"""
+    return np.column_stack([route(scores, order, reference, lam) for lam in GRID])
+
+def regret_losses(choices: np.ndarray, correct: np.ndarray, reference: int) -> np.ndarray:
+    """Reference-regret loss per query and lambda: the chosen model is wrong where the reference is right"""
+    return ~np.take_along_axis(correct, choices, axis=1) & correct[:, [reference]]
+
+def budget_losses(choices: np.ndarray, reference: int) -> np.ndarray:
+    """Budget loss per query and lambda: the query is sent to the reference"""
+    return choices == reference
+
 def fit_scorer(embeddings: np.ndarray, correct: np.ndarray, train: np.ndarray, k: int = 40) -> np.ndarray:
     """Score per query and model: the share of its k nearest training queries that the model got right"""
     knn = NearestNeighbors(n_neighbors=k).fit(embeddings[train])

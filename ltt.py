@@ -21,20 +21,3 @@ def calibrate(losses: np.ndarray, alpha: float, delta: float) -> int | None:
     pvalues = binomial_pvalue(failures, n, alpha)
     k = fixed_sequence_test(pvalues, delta)
     return k-1 if k > 0 else None
-
-def pareto_order(risk: np.ndarray, gain: np.ndarray) -> np.ndarray:
-    """Indices of the configurations no other one beats on both risk and gain, lowest risk first"""
-    keep, best = [], -np.inf
-    for i in np.lexsort((-gain, risk)):
-        if gain[i] > best:
-            keep.append(i)
-            best = gain[i]
-    return np.array(keep)
-
-def pareto_calibrate(losses: np.ndarray, gain: np.ndarray, alpha: float, delta: float, rng: np.random.Generator) -> int | None:
-    """Pareto testing: build the front on one half of the rows, calibrate along it on the other half. Column index of the chosen configuration, or None if none is certified"""
-    rows = rng.permutation(len(losses))
-    first, second = rows[: len(rows) // 2], rows[len(rows) // 2 :]
-    front = pareto_order(losses[first].mean(axis=0), gain[first].mean(axis=0))
-    k = calibrate(losses[second][:, front], alpha, delta)
-    return None if k is None else int(front[k])
