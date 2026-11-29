@@ -33,9 +33,9 @@ The probability is over the draw of the calibration set.
 | --- | --- |
 | `data/data_processing.py` | Builds `data.parquet` from the LLMRouterBench release |
 | `data/data_loader.py` | Loads the data as query x model matrices (correct, cost) and the prompt embeddings |
-| `router.py` | Split, scorer, candidate order, router and loss matrix |
-| `ltt.py` | Binomial p-value, fixed-sequence test, calibration and pareto testing|
-| `experiments/common.py` | Shared helpers: fit, calibrate inputs, evaluation |
+| `router.py` | Split, scorer, candidate order, router, and the regret and budget losses |
+| `ltt.py` | Binomial p-value, fixed-sequence test and calibration |
+| `experiments/common.py` | One split of the experiment: setup, uncalibrated baseline, evaluation, regret and cost control |
 | `experiments/single_models.py` | Accuracy, cost and reference regret of each model alone |
 | `experiments/repeated_trials.py` | LTT and an uncalibrated baseline over 100 random splits, controlling regret (targets `α`) or cost (budgets) |
 | `tests/` | Unit tests for `ltt.py`, `router.py`and `experiments/common.py` |
@@ -72,7 +72,7 @@ close to the reference at a small fraction of its price.
 ![Accuracy against cost for each model](results/single_models/single_models.png)
 
 **Risk control.** Over 100 random splits at a target risk of 0.10, the LTT
-router is over the target in 5 splits, within the 10 allowed by `δ` = 0.10. An
+router is over the target in 7 splits, within the 10 allowed by `δ` = 0.10. An
 uncalibrated router (same walk, no test) is over it in 31.
 Full table: `results/repeated_trials/summary_regret.csv`.
 
@@ -82,15 +82,14 @@ size is drawn at random from it, with replacement, and the risk of the chosen ro
 on all of it.
 
 **Cost control.** The same method also runs the other way round: fix a budget
-on the share of queries sent to the reference, and get the most accurate router 
-that respects it. `λ` is chosen with Pareto testing (accuracy does not always rise with `λ`). 
-Over the same 100 splits, the LTT router is over budget in at most 1 split at every budget, 
-and the uncalibrated router in up to 14.
+on the share of queries sent to the reference, and use as much of it as can be certified.
+The walk over λ starts at 0.00 and moves up. Over the same 100 splits, the LTT router is 
+over budget in at most 2 splits at every budget, and the uncalibrated router in up to 16.
 Full table: `results/repeated_trials/summary_cost.csv`.
 
 ![Controlling regret or controlling cost](results/repeated_trials/control.png)
 
-**Trade-off.** Each point on a curve is the router at one target (α or budget),
+**Trade-off.** Each point on the curve is the LTT router at one target α,
 averaged over the 100 splits; the dots are single models used alone.
 
 ![Accuracy against cost](results/repeated_trials/tradeoff.png)
@@ -102,7 +101,7 @@ This project uses the released results of LLMRouterBench
 The benchmark already ran every model on every query, graded each answer and
 recorded its cost, so this repository never calls an LLM.
 
-We use the **performance-cost track**: 13 flagship models on 10 datasets
+We use the **performance-cost track**: 12 of its 13 flagship models on 10 datasets
 (12,446 queries). It records both correctness and cost, which is what a
 router that saves cost under a quality guarantee needs. From each result we
 keep only the prompt, the score and the cost.
@@ -114,7 +113,6 @@ keep only the prompt, the score and the cost.
 | `claude-sonnet-4` | $3.00 / 1M | $15.00 / 1M |
 | `gemini-2.5-flash` | $0.30 / 1M | $2.50 / 1M |
 | `gemini-2.5-pro` | $1.25 / 1M | $10.00 / 1M |
-| `gpt-5-chat` | $1.25 / 1M | $10.00 / 1M |
 | `gpt-5` (GPT-5-medium) | $1.25 / 1M | $10.00 / 1M |
 | `qwen3-235b-a22b-2507` | $0.09 / 1M | $0.60 / 1M |
 | `qwen3-235b-a22b-thinking-2507` | $0.30 / 1M | $2.90 / 1M |
@@ -165,24 +163,20 @@ pip install -r requirements.txt
 python data/data_processing.py
 ```
 
-This selects the 129 performance-cost result files from the release and
+This selects the 120 performance-cost result files from the release and
 writes `data/processed/data.parquet`: one row per (query, model), with
 columns `dataset_id`, `record_index`, `model`, `prompt`, `score`, `cost`.
 
-Expected output: `Saved data.parquet: 161520 rows, 12446 queries, 129 files`.
+Expected output: `Saved data.parquet: 149352 rows, 12446 queries, 120 files`.
 
 ### Conventions and data notes
 
 - **Query key:** `(dataset_id, record_index)`. Indices start at 1.
 - **Correctness:** a score of at least 0.5 counts as correct. Scores of
-  0.5 occur only in ArenaHard (2,149 rows, judge ties).
-- **Missing pair:** `gpt-5-chat` has no τ²-Bench results in the release
-  (278 queries). In the loaded matrices these cells count as not correct
-  and have no cost (`NaN`), so cost averages use `np.nanmean`.
+  0.5 occur only in ArenaHard.
+- **Excluded model:** the track's 13th model, `gpt-5-chat`, is left out: it
+  has no τ²-Bench results because it does not support tool calling (Li et al.,
+  2026, Table 5). The 12 models used have results on every query.
 - **Prompt variants:** 2 queries (`arenahard` 103, `hle` 1494) have a
   slightly different prompt for one model. One version is kept per query;
   the difference is cosmetic.
-- **Zero costs:** 2,226 rows (1.4%) have a cost of 0. Most (2,088) are
-  scored 0 and are likely failed calls; 132 are correct gpt-5 answers on
-  HLE with no recorded cost. They are kept, so a few models
-  look slightly cheaper than they are.
