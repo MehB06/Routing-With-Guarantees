@@ -30,6 +30,11 @@ def summary(table: pd.DataFrame, target: str, measured: pd.Series, levels: list[
     table = table[table[target].isin(levels)]
     return table.pivot_table(index=target, columns="method", values="over_target", aggfunc="sum").astype(int).reset_index()
 
+def delivered(table: pd.DataFrame, target: str, levels: list[float]) -> pd.DataFrame:
+    """Mean accuracy, share of queries sent to the reference and dollar cost (share of always using the reference) of the LTT router over the splits, at the given target levels."""
+    means = table[(table["method"] == "ltt") & table[target].isin(levels)].groupby(target)[["accuracy", "routed", "saving"]].mean()
+    return pd.DataFrame({"accuracy": means["accuracy"], "to_reference": 1 - means["routed"], "dollar_cost": 1 - means["saving"]}).reset_index()
+
 def plot_tradeoff(regret: pd.DataFrame, singles: pd.DataFrame, path: Path) -> None:
     """Accuracy against cost: the LTT router (one point per alpha, mean over the splits) and every single model."""
     router = regret[regret["method"] == "ltt"].groupby("alpha")[["saving", "accuracy"]].mean()
@@ -91,6 +96,8 @@ def main() -> None:
     over_budget = summary(cost, "budget", 1 - cost["routed"], [0.2, 0.4, 0.6, 0.8])
     over_alpha.to_csv(RESULTS_DIR / "summary_regret.csv", index=False)
     over_budget.to_csv(RESULTS_DIR / "summary_cost.csv", index=False)
+    delivered(regret, "alpha", [0.05, 0.10, 0.15, 0.20]).to_csv(RESULTS_DIR / "delivered_regret.csv", index=False)
+    delivered(cost, "budget", [0.2, 0.4, 0.6, 0.8]).to_csv(RESULTS_DIR / "delivered_cost.csv", index=False)
     print(over_alpha.to_string(index=False))
     print(over_budget.to_string(index=False))
     singles = model_table()
