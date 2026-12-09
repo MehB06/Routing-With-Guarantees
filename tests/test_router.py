@@ -26,8 +26,15 @@ def test_candidate_order():
     cost = np.array([[3.0, 1.0, 5.0, 2.0],
                      [3.0, 1.0, 5.0, 2.0],
                      [0.0, 9.0, 5.0, 2.0]])
-    assert candidate_order(cost, np.array([0, 1]), reference=2) == [1, 3, 0]
-    assert candidate_order(cost, np.array([0, 1]), reference=3) == [1]
+    correct = np.array([[1, 0, 1, 1],
+                        [1, 0, 1, 0],
+                        [0, 1, 0, 1]], dtype=bool)
+    assert candidate_order(cost, correct, np.array([0, 1]), reference=2) == [1, 3, 0]
+    assert candidate_order(cost, correct, np.array([0, 1]), reference=3) == [1]
+
+    dominated = correct.copy()
+    dominated[0, 3] = False
+    assert candidate_order(cost, dominated, np.array([0, 1]), reference=2) == [1, 0]
 
 def test_route():
     assert route(SCORES, [0, 1], 2, 1.0).tolist() == [2, 2, 2]

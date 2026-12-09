@@ -17,10 +17,12 @@ def split(datasets: np.ndarray, seed: int) -> tuple[np.ndarray, np.ndarray, np.n
         test.append(rows[b:])
     return np.concatenate(train), np.concatenate(cal), np.concatenate(test)
 
-def candidate_order(cost: np.ndarray, train: np.ndarray, reference: int) -> list[int]:
-    """Model indices strictly cheaper than the reference by mean cost on the training rows, cheapest first"""
+def candidate_order(cost: np.ndarray, correct: np.ndarray, train: np.ndarray, reference: int) -> list[int]:
+    """Model indices strictly cheaper than the reference by mean cost on the training rows, cheapest first, without the models that another model beats on both mean cost and accuracy there"""
     mean_cost = cost[train].mean(axis=0)
-    return [int(j) for j in np.argsort(mean_cost) if mean_cost[j] < mean_cost[reference]]
+    accuracy = correct[train].mean(axis=0)
+    dominated = [bool(np.any((mean_cost <= mean_cost[j]) & (accuracy >= accuracy[j]) & ((mean_cost < mean_cost[j]) | (accuracy > accuracy[j])))) for j in range(len(mean_cost))]
+    return [int(j) for j in np.argsort(mean_cost) if mean_cost[j] < mean_cost[reference] and not dominated[j]]
 
 def route(scores: np.ndarray, order: list[int], reference: int, lam: float) -> np.ndarray:
     """Chosen model per query: the first candidate in order with score > lam, else the reference model"""

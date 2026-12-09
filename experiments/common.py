@@ -37,7 +37,7 @@ def setup(data: RoutingData, embeddings: np.ndarray, seed: int) -> tuple:
     """Fit on train, pool the rest as the held-out queries, and draw the calibration sample from them with replacement, using its own random stream"""
     train, cal, test = split(data.queries["dataset_id"].to_numpy(), seed)
     scores = fit_scorer(embeddings, data.correct, train)
-    order = candidate_order(data.cost, train, data.models.index(REFERENCE))
+    order = candidate_order(data.cost, data.correct, train, data.models.index(REFERENCE))
     held_out = np.concatenate([cal, test])
     sample = np.random.default_rng([seed, 1]).choice(held_out, size=len(cal), replace=True)
     return held_out, sample, scores, order
