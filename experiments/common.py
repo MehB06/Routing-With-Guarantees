@@ -23,6 +23,10 @@ def evaluate(data: RoutingData, rows: np.ndarray, choice: np.ndarray) -> dict:
         "routed": routed.mean(),
     }
 
+def single_model_rows(data: RoutingData, seed: int, held_out: np.ndarray) -> list[dict]:
+    """Single model, measured on the held-out queries of the split"""
+    return [{"seed": seed, "model": model, **evaluate(data, held_out, np.full(len(held_out), j))} for j, model in enumerate(data.models)]
+
 def uncalibrated(losses: np.ndarray, target: float) -> int | None:
     """Index of the last lambda before the calibration loss rate exceeds the target (the LTT walk without the test), or None if the first one already does"""
     passed = losses.mean(axis=0) <= target
