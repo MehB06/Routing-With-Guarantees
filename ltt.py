@@ -7,7 +7,7 @@ def binomial_pvalue(failures: np.ndarray, n: int, alpha: float) -> np.ndarray:
 
 def fixed_sequence_test(pvalues: np.ndarray, delta: float) -> int:
     """Number of leading p-values at most delta, stopping at the first p-value greater than delta."""
-    count = 0 
+    count = 0
     for p in pvalues:
         if not p <= delta:
             break

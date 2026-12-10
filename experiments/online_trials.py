@@ -5,14 +5,13 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 from data.data_loader import load, load_embeddings
-from experiments.common import evaluate, setup
+from experiments.common import REPORTED_ALPHAS, evaluate, setup
 from online import rolling_rc
 from router import REFERENCE, regret_losses
 
 RESULTS_DIR = Path(__file__).parent.parent / "results" / "online"
 LTT_TRIALS = Path(__file__).parent.parent / "results" / "repeated_trials" / "trials_regret.csv"
 SEEDS = range(100)
-ALPHAS = [0.05, 0.10, 0.15, 0.20]
 GAMMA = 0.05
 
 def trials() -> tuple[pd.DataFrame, dict]:
@@ -24,7 +23,7 @@ def trials() -> tuple[pd.DataFrame, dict]:
     for seed in SEEDS:
         held_out, _, scores, order = setup(data, embeddings, seed)
         stream = np.random.default_rng([seed, 2]).permutation(held_out)
-        for alpha in ALPHAS:
+        for alpha in REPORTED_ALPHAS:
             choices = rolling_rc(scores[stream], data.correct[stream], order, ref, alpha, GAMMA)
             rows.append({"seed": seed, "alpha": alpha, **evaluate(data, stream, choices)})
             if seed == SEEDS[0]:
@@ -34,13 +33,13 @@ def trials() -> tuple[pd.DataFrame, dict]:
 
 def summary(online: pd.DataFrame, ltt: pd.DataFrame) -> pd.DataFrame:
     """Rolling RC and LTT at every target alpha, on the same held-out queries"""
-    both = pd.concat([online.assign(method="rolling_rc"), ltt[(ltt["method"] == "ltt") & ltt["alpha"].isin(ALPHAS)]])
+    both = pd.concat([online.assign(method="rolling_rc"), ltt[(ltt["method"] == "ltt") & ltt["alpha"].isin(REPORTED_ALPHAS)]])
     both = both.assign(over_alpha=both["risk"] > both["alpha"], cost=1 - both["saving"])
     return both.groupby(["alpha", "method"]).agg(risk=("risk", "mean"), worst_risk=("risk", "max"), over_alpha=("over_alpha", "sum"), accuracy=("accuracy", "mean"), cost=("cost", "mean")).reset_index()
 
 def plot_stream(example: dict, path: Path) -> None:
     """Rolling RC along one stream with average regret over all queries seen, and the threshold lambda used for every query."""
-    fig, axes = plt.subplots(2, len(ALPHAS), figsize=(16, 6.5), sharex=True, sharey="row")
+    fig, axes = plt.subplots(2, len(REPORTED_ALPHAS), figsize=(16, 6.5), sharex=True, sharey="row")
     for (top, bottom), (alpha, regret) in zip(axes.T, example.items()):
         lam = 1 + GAMMA * (regret - alpha).cumsum().shift(fill_value=0)
         top.plot(100 * regret.expanding().mean(), color="#2a78d6", linewidth=1.5, label="Average regret so far")

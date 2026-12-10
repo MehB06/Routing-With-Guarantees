@@ -4,7 +4,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 from data.data_loader import load, load_embeddings
-from experiments.common import control_cost, control_regret, setup, single_model_rows 
+from experiments.common import REPORTED_ALPHAS, REPORTED_BUDGETS, control_cost, control_regret, setup, single_model_rows
 from router import REFERENCE
 
 RESULTS_DIR = Path(__file__).parent.parent / "results" / "repeated_trials"
@@ -17,10 +17,10 @@ def trials() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     embeddings = load_embeddings(data.queries["prompt"].tolist())
     regret, cost, single = [], [], []
     for seed in SEEDS:
-        parts = setup(data, embeddings, seed)
-        regret.extend(control_regret(data, seed, *parts))
-        cost.extend(control_cost(data, seed, *parts))
-        single.extend(single_model_rows(data, seed, parts[0]))
+        held_out, sample, scores, order = setup(data, embeddings, seed)
+        regret.extend(control_regret(data, seed, held_out, sample, scores, order))
+        cost.extend(control_cost(data, seed, held_out, sample, scores, order))
+        single.extend(single_model_rows(data, seed, held_out))
         print(f"seed {seed} done")
     return pd.DataFrame(regret), pd.DataFrame(cost), pd.DataFrame(single)
 
@@ -41,7 +41,7 @@ def plot_tradeoff(regret: pd.DataFrame, single: pd.DataFrame, path: Path) -> Non
     models = single.groupby("model")[["saving", "accuracy"]].agg(["mean", "std"])
     plt.figure(figsize=(7.5, 5.2))
     plt.errorbar(100 * (1 - router["saving"]["mean"]), 100 * router["accuracy"]["mean"], xerr=100 * router["saving"]["std"], yerr=100 * router["accuracy"]["std"], fmt="o-", color="#2a78d6", linewidth=2, markersize=4, elinewidth=1, capsize=2, label="Router with LTT (one point per target α)")
-    for alpha in [0.05, 0.10, 0.15, 0.20]:
+    for alpha in REPORTED_ALPHAS:
         plt.annotate(f"α = {alpha:.2f}", (100 * (1 - router["saving"]["mean"][alpha]), 100 * router["accuracy"]["mean"][alpha]), textcoords="offset points", xytext=(8, -12), fontsize=8, color="#2a78d6")
     plt.errorbar(100 * (1 - models["saving"]["mean"]), 100 * models["accuracy"]["mean"], xerr=100 * models["saving"]["std"], yerr=100 * models["accuracy"]["std"], fmt="o", color="#52514e", markersize=4.5, elinewidth=1, capsize=2, zorder=3, label="Single models")
     for model in LABELLED:
@@ -95,12 +95,12 @@ def main() -> None:
     regret.to_csv(RESULTS_DIR / "trials_regret.csv", index=False)
     cost.to_csv(RESULTS_DIR / "trials_cost.csv", index=False)
     single.to_csv(RESULTS_DIR / "trials_single.csv", index=False)
-    over_alpha = summary(regret, "alpha", regret["risk"], [0.05, 0.10, 0.15, 0.20])
-    over_budget = summary(cost, "budget", 1 - cost["routed"], [0.2, 0.4, 0.6, 0.8])
+    over_alpha = summary(regret, "alpha", regret["risk"], REPORTED_ALPHAS)
+    over_budget = summary(cost, "budget", 1 - cost["routed"], REPORTED_BUDGETS)
     over_alpha.to_csv(RESULTS_DIR / "summary_regret.csv", index=False)
     over_budget.to_csv(RESULTS_DIR / "summary_cost.csv", index=False)
-    delivered(regret, "alpha", [0.05, 0.10, 0.15, 0.20]).to_csv(RESULTS_DIR / "delivered_regret.csv", index=False)
-    delivered(cost, "budget", [0.2, 0.4, 0.6, 0.8]).to_csv(RESULTS_DIR / "delivered_cost.csv", index=False)
+    delivered(regret, "alpha", REPORTED_ALPHAS).to_csv(RESULTS_DIR / "delivered_regret.csv", index=False)
+    delivered(cost, "budget", REPORTED_BUDGETS).to_csv(RESULTS_DIR / "delivered_cost.csv", index=False)
     print(over_alpha.to_string(index=False))
     print(over_budget.to_string(index=False))
     plot_tradeoff(regret, single, RESULTS_DIR / "tradeoff.png")

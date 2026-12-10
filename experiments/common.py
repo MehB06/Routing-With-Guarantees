@@ -7,6 +7,8 @@ from ltt import calibrate
 ALPHAS = np.round(np.linspace(0.01, 0.30, 30), 2)
 BUDGETS = np.round(np.linspace(0.1, 0.9, 9), 1)
 DELTA = 0.10
+REPORTED_ALPHAS = [0.05, 0.10, 0.15, 0.20]
+REPORTED_BUDGETS = [0.2, 0.4, 0.6, 0.8]
 
 def evaluate(data: RoutingData, rows: np.ndarray, choice: np.ndarray) -> dict:
     """Risk, accuracy, mean cost, saving and routed fraction on the given rows"""
