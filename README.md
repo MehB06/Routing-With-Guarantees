@@ -5,7 +5,9 @@ the most expensive one. This project routes each query to a cheaper model
 when it is safe to do so, and falls back to a strong reference model
 otherwise. The routing threshold is calibrated with Learn Then Test (LTT),
 which gives a statistical guarantee on how often routing costs a correct
-answer compared with always using the reference.
+answer compared with always using the reference. An online variant, Rolling
+RC, instead updates the threshold after every query and keeps the long-run
+failure rate at the target for any order of queries.
 
 ## Method
 
@@ -25,7 +27,17 @@ answer compared with always using the reference.
 
 $$\Pr\big(R(\hat\lambda) \le \alpha\big) \ge 1 - \delta$$
 
-The probability is over the draw of the calibration set. 
+The probability is over the draw of the calibration set.
+
+6. **Online calibration.** With Rolling RC ([Feldman et al., 2023](https://arxiv.org/abs/2205.09095)), queries
+   arrive one at a time. After each one, `λ` moves by `γ(loss − α)`, starting
+   from `λ = 1`: up after a failure, down otherwise. With feedback on every
+   query, the average risk over any `T` queries is at most `α + (1 − α)/T`,
+   with no i.i.d. assumption.
+7. **Evaluation.** Every experiment is repeated over 100 random 60/20/20
+   splits. The calibration and test parts are pooled into one held-out set:
+   LTT calibrates on a sample drawn from it with replacement, Rolling RC sees
+   it as a shuffled stream, and both are measured on all of it.
 
 ## Repository layout
 
@@ -38,12 +50,14 @@ The probability is over the draw of the calibration set.
 | `experiments/common.py` | One split of the experiment: setup, uncalibrated baseline, evaluation, regret and cost control |
 | `experiments/single_models.py` | Accuracy, cost and reference regret of each model alone |
 | `experiments/repeated_trials.py` | LTT and an uncalibrated baseline over 100 random splits, controlling regret (targets `α`) or cost (budgets) |
-| `tests/` | Unit tests for `ltt.py`, `router.py`and `experiments/common.py` |
+| `online.py` | Rolling RC: online update of the threshold, one query at a time |
+| `experiments/online_trials.py` | Rolling RC on a random stream of the held-out queries over 100 splits |
+| `tests/` | Unit tests for `ltt.py`, `router.py`, `online.py` and `experiments/common.py` |
 | `results/` | Tables and figures written by the experiments |
 
 ## Setup
 
-Requires Python 3.10 or later.
+Requires Python 3.10+
 
 ```bash
 pip install -r requirements.txt
@@ -59,40 +73,18 @@ Run everything from the repository root.
 python -m pytest
 python -m experiments.single_models
 python -m experiments.repeated_trials
+python -m experiments.online_trials
 ```
 
+| Experiment | Output | Contents |
+| --- | --- | --- |
+| `single_models` | `results/single_models/` | Accuracy and cost of each model alone |
+| `repeated_trials` | `results/repeated_trials/` | Splits over target, delivered accuracy and cost, and figures, for regret and cost control |
+| `online_trials` | `results/online/` | Rolling RC next to LTT at each target, and its regret and `λ` along one stream |
+
 The first experiment run computes the MiniLM embeddings of all prompts and
-caches them in `data/processed/embeddings.npy`.
-
-## Results
-
-**Single models.** Cost is a poor proxy for quality: some cheap models come
-close to the reference at a small fraction of its price.
-
-![Accuracy against cost for each model](results/single_models/single_models.png)
-
-**Risk control.** Over 100 random splits at a target risk of 0.10, the LTT
-router is over the target in 7 splits, within the 10 allowed by `δ` = 0.10. An
-uncalibrated router (same walk, no test) is over it in 31.
-Full table: `results/repeated_trials/summary_regret.csv`.
-
-To evaluate the guarantee, the calibration and test parts (40% of the data) are
-pooled into one held-out set. In each split, a calibration set of the usual
-size is drawn at random from it, with replacement, and the risk of the chosen router is measured
-on all of it.
-
-**Cost control.** The same method also runs the other way round: fix a budget
-on the share of queries sent to the reference, and use as much of it as can be certified.
-The walk over λ starts at 0.00 and moves up. Over the same 100 splits, the LTT router is 
-over budget in at most 2 splits at every budget, and the uncalibrated router in up to 16.
-Full table: `results/repeated_trials/summary_cost.csv`.
-
-![Controlling regret or controlling cost](results/repeated_trials/control.png)
-
-**Trade-off.** Each point on the curve is the LTT router at one target α,
-averaged over the 100 splits; the dots are single models used alone.
-
-![Accuracy against cost](results/repeated_trials/tradeoff.png)
+caches them in `data/processed/embeddings.npy`. Run `repeated_trials` before
+`online_trials`, which reads its results.
 
 ## Data
 
@@ -106,7 +98,8 @@ We use the **performance-cost track**: 12 of its 13 flagship models on 10 datase
 router that saves cost under a quality guarantee needs. From each result we
 keep only the prompt, the score and the cost.
 
-### Models
+<details>
+<summary><b>Models</b></summary>
 
 | Model (id in the data) | Input price | Output price |
 | --- | --- | --- |
@@ -126,7 +119,10 @@ keep only the prompt, the score and the cost.
 Prices are per million tokens, as listed by LLMRouterBench. We use the
 recorded per-query cost.
 
-### Datasets
+</details>
+
+<details>
+<summary><b>Datasets</b></summary>
 
 | Category | Dataset (id in the data) | Queries | Metric |
 | --- | --- | --- | --- |
@@ -142,6 +138,8 @@ recorded per-query cost.
 | Tool use | τ²-Bench (`tau2`) | 278 | Success rate |
 
 All evaluations are 0-shot.
+
+</details>
 
 ### Download
 
@@ -159,8 +157,7 @@ All evaluations are 0-shot.
 ### Build
 
 ```bash
-pip install -r requirements.txt
-python data/data_processing.py
+python -m data.data_processing
 ```
 
 This selects the 120 performance-cost result files from the release and
@@ -169,7 +166,8 @@ columns `dataset_id`, `record_index`, `model`, `prompt`, `score`, `cost`.
 
 Expected output: `Saved data.parquet: 149352 rows, 12446 queries, 120 files`.
 
-### Conventions and data notes
+<details>
+<summary><b>Conventions and data notes</b></summary>
 
 - **Query key:** `(dataset_id, record_index)`. Indices start at 1.
 - **Correctness:** a score of at least 0.5 counts as correct. Scores of
@@ -180,3 +178,5 @@ Expected output: `Saved data.parquet: 149352 rows, 12446 queries, 120 files`.
 - **Prompt variants:** 2 queries (`arenahard` 103, `hle` 1494) have a
   slightly different prompt for one model. One version is kept per query;
   the difference is cosmetic.
+
+</details>
