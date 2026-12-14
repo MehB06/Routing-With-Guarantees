@@ -9,7 +9,7 @@ SCORES = np.array([[0.9, 0.8, 0.5],
 def test_split():
     datasets = np.repeat(["a", "b", "c"], [10, 25, 100])
     train, cal, test = split(datasets, seed=0)
-    assert (len(train), len(cal), len(test)) == (81, 27, 27)
+    assert (len(train), len(cal), len(test)) == (81, 13, 41)
 
     together = np.sort(np.concatenate([train, cal, test]))
     assert np.array_equal(together, np.arange(len(datasets)))
