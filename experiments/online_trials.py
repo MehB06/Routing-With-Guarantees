@@ -11,18 +11,18 @@ from router import REFERENCE, regret_losses
 
 RESULTS_DIR = Path(__file__).parent.parent / "results" / "online"
 LTT_TRIALS = Path(__file__).parent.parent / "results" / "repeated_trials" / "trials_regret.csv"
-SEEDS = range(100)
+SEEDS = range(500)
 GAMMA = 0.05
 
 def trials() -> tuple[pd.DataFrame, dict]:
-    """Run every seed, we shuffle the held-out queries into a random stream and run Rolling RC on it at every target alpha."""
+    """Run every seed, we shuffle the test queries into a random stream and run Rolling RC on it at every target alpha."""
     data = load()
     embeddings = load_embeddings(data.queries["prompt"].tolist())
     ref = data.models.index(REFERENCE)
     rows, example = [], {}
     for seed in SEEDS:
-        held_out, _, scores, order = setup(data, embeddings, seed)
-        stream = np.random.default_rng([seed, 2]).permutation(held_out)
+        test, _, scores, order = setup(data, embeddings, seed)
+        stream = np.random.default_rng([seed, 2]).permutation(test)
         for alpha in REPORTED_ALPHAS:
             choices = rolling_rc(scores[stream], data.correct[stream], order, ref, alpha, GAMMA)
             rows.append({"seed": seed, "alpha": alpha, **evaluate(data, stream, choices)})
@@ -32,7 +32,7 @@ def trials() -> tuple[pd.DataFrame, dict]:
     return pd.DataFrame(rows), example
 
 def summary(online: pd.DataFrame, ltt: pd.DataFrame) -> pd.DataFrame:
-    """Rolling RC and LTT at every target alpha, on the same held-out queries"""
+    """Rolling RC and LTT at every target alpha, on the same test queries"""
     both = pd.concat([online.assign(method="rolling_rc"), ltt[(ltt["method"] == "ltt") & ltt["alpha"].isin(REPORTED_ALPHAS)]])
     both = both.assign(over_alpha=both["risk"] > both["alpha"], cost=1 - both["saving"])
     return both.groupby(["alpha", "method"]).agg(risk=("risk", "mean"), worst_risk=("risk", "max"), over_alpha=("over_alpha", "sum"), accuracy=("accuracy", "mean"), cost=("cost", "mean")).reset_index()

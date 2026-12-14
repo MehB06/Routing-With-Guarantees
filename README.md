@@ -20,7 +20,7 @@ failure rate at the target for any order of queries.
 3. **Loss.** A query is a failure when the routed model is wrong and the
    reference would have been right (reference regret). The risk `R(λ)` is
    the share of all queries that are failures.
-4. **Calibration.** On held-out calibration queries, test each `λ` from
+4. **Calibration.** On the calibration split, test each `λ` from
    1.00 downwards with an exact binomial p-value and stop at the first one
    that fails (fixed-sequence testing). The last `λ` that passed is `λ̂`.
 5. **Guarantee.** For a target risk `α` and error level `δ` (0.10 here):
@@ -34,10 +34,11 @@ The probability is over the draw of the calibration set.
    from `λ = 1`: up after a failure, down otherwise. With feedback on every
    query, the average risk over any `T` queries is at most `α + (1 − α)/T`,
    with no i.i.d. assumption.
-7. **Evaluation.** Every experiment is repeated over 100 random 60/20/20
-   splits. The calibration and test parts are pooled into one held-out set:
-   LTT calibrates on a sample drawn from it with replacement, Rolling RC sees
-   it as a shuffled stream, and both are measured on all of it.
+7. **Evaluation.** Every experiment is repeated over 500 random 60/10/30
+   train/calibration/test splits, made within each dataset. LTT chooses `λ̂`
+   on the calibration split and is measured on the disjoint test split,
+   which gives an estimate of its risk. Rolling RC sees the test split as a
+   shuffled stream, so both are measured on the same queries.
 
 ## Repository layout
 
@@ -49,9 +50,9 @@ The probability is over the draw of the calibration set.
 | `ltt.py` | Binomial p-value, fixed-sequence test and calibration |
 | `experiments/common.py` | One split of the experiment: setup, uncalibrated baseline, evaluation, regret and cost control |
 | `experiments/single_models.py` | Accuracy, cost and reference regret of each model alone |
-| `experiments/repeated_trials.py` | LTT and an uncalibrated baseline over 100 random splits, controlling regret (targets `α`) or cost (budgets) |
+| `experiments/repeated_trials.py` | LTT and an uncalibrated baseline over 500 random splits, controlling regret (targets `α`) or cost (budgets) |
 | `online.py` | Rolling RC: online update of the threshold, one query at a time |
-| `experiments/online_trials.py` | Rolling RC on a random stream of the held-out queries over 100 splits |
+| `experiments/online_trials.py` | Rolling RC on a random stream of the test queries over 500 splits |
 | `tests/` | Unit tests for `ltt.py`, `router.py`, `online.py` and `experiments/common.py` |
 | `results/` | Tables and figures written by the experiments |
 

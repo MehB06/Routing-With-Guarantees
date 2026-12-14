@@ -8,7 +8,7 @@ from experiments.common import REPORTED_ALPHAS, REPORTED_BUDGETS, control_cost, 
 from router import REFERENCE
 
 RESULTS_DIR = Path(__file__).parent.parent / "results" / "repeated_trials"
-SEEDS = range(100)
+SEEDS = range(500)
 LABELLED = [REFERENCE, "gpt-5", "qwen3-235b-a22b-2507", "deepseek-v3-0324"]
 
 def trials() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -17,10 +17,10 @@ def trials() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     embeddings = load_embeddings(data.queries["prompt"].tolist())
     regret, cost, single = [], [], []
     for seed in SEEDS:
-        held_out, sample, scores, order = setup(data, embeddings, seed)
-        regret.extend(control_regret(data, seed, held_out, sample, scores, order))
-        cost.extend(control_cost(data, seed, held_out, sample, scores, order))
-        single.extend(single_model_rows(data, seed, held_out))
+        test, cal, scores, order = setup(data, embeddings, seed)
+        regret.extend(control_regret(data, seed, test, cal, scores, order))
+        cost.extend(control_cost(data, seed, test, cal, scores, order))
+        single.extend(single_model_rows(data, seed, test))
         print(f"seed {seed} done")
     return pd.DataFrame(regret), pd.DataFrame(cost), pd.DataFrame(single)
 
@@ -48,7 +48,7 @@ def plot_tradeoff(regret: pd.DataFrame, single: pd.DataFrame, path: Path) -> Non
         plt.annotate(model, (100 * (1 - models["saving"]["mean"][model]), 100 * models["accuracy"]["mean"][model]), textcoords="offset points", xytext=(6, -10), fontsize=7.5, color="#52514e")
     plt.xlabel(f"Cost (% of always using {REFERENCE})")
     plt.ylabel("Accuracy (%)")
-    plt.title("Accuracy against cost (mean ± 1 std over 100 splits)")
+    plt.title("Accuracy against cost (mean ± 1 std over 500 splits)")
     plt.legend(loc="lower right")
     plt.grid(alpha=0.3)
     plt.savefig(path, dpi=200, bbox_inches="tight")

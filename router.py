@@ -5,13 +5,13 @@ REFERENCE = "gemini-2.5-pro"
 GRID = np.round(np.linspace(1, 0, 101), 2)
 
 def split(datasets: np.ndarray, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Row indices for train, calibration and test (60/20/20), shuffled within each dataset"""
+    """Row indices for train, calibration and test (60/10/30), shuffled within each dataset"""
     rng = np.random.default_rng(seed)
     train, cal, test = [], [], []
     for name in np.unique(datasets):
         rows = np.flatnonzero(datasets == name)
         rng.shuffle(rows)
-        a, b = int(0.6 * len(rows)), int(0.8 * len(rows))
+        a, b = int(0.6 * len(rows)), int(0.7 * len(rows))
         train.append(rows[:a])
         cal.append(rows[a:b])
         test.append(rows[b:])
